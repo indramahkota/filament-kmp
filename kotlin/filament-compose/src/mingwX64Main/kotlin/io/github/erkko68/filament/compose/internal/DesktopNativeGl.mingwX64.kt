@@ -96,7 +96,7 @@ internal actual fun createSharedGlColorTexture(width: Int, height: Int): Int {
 }
 
 internal actual fun deleteGlTexture(textureId: Int) {
-    if (textureId == 0) return
+    if (textureId == 0 || wglGetCurrentContext() == null) return
     memScoped {
         val tex = alloc<UIntVar>()
         tex.value = textureId.toUInt()
@@ -132,7 +132,7 @@ internal actual fun createGlFramebuffer(textureId: Int): Int {
 }
 
 internal actual fun deleteGlFramebuffer(framebufferId: Int) {
-    if (framebufferId == 0) return
+    if (framebufferId == 0 || wglGetCurrentContext() == null) return
     val delFbo = loadGlProc<GlDeleteFramebuffersFn>("glDeleteFramebuffers") ?: return
     memScoped {
         val fbo = alloc<UIntVar>()

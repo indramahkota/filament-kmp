@@ -132,21 +132,32 @@ private class OpenGlSurfaceState(
     }
 
     private fun releaseResources() {
-        if (slots.isNotEmpty() || swapChain != null) {
-            engine.flushAndWait()
+        if (slots.isEmpty() && swapChain == null) {
+            width = 0
+            height = 0
+            return
         }
+        engine.flushAndWait()
         inFlight.clear()
         lastFinished = null
-        slots.forEach { slot ->
-            engine.destroy(slot.target)
-            engine.destroy(slot.depth)
-            engine.destroy(slot.color)
-            deleteGlFramebuffer(slot.framebufferId)
-            deleteGlTexture(slot.textureId)
-        }
-        slots.clear()
+        view.renderTarget = null
         swapChain?.let { engine.destroy(it) }
         swapChain = null
+        val glIds = slots.map { it.framebufferId to it.textureId }
+        slots.forEach { slot ->
+            engine.destroy(slot.target)
+            engine.destroy(slot.color)
+            engine.destroy(slot.depth)
+        }
+        slots.clear()
+        if (glIds.isNotEmpty()) {
+            // Filament's framebuffers must let go of the imported textures before GL deletes them.
+            engine.flushAndWait()
+            glIds.forEach { (framebufferId, textureId) ->
+                deleteGlFramebuffer(framebufferId)
+                deleteGlTexture(textureId)
+            }
+        }
         width = 0
         height = 0
     }
