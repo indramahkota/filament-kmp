@@ -30,6 +30,8 @@ abstract class GenerateWindowsDefTask : DefaultTask() {
             .findAll(text)
             .map { it.groupValues[1] }
             .toSortedSet()
+        symbols.add("FilaEngine_createSharedOpenGL")
+        symbols.add("FilaEngine_destroySharedOpenGL")
         check(symbols.isNotEmpty()) { "No symbols found in ${manifestFile.get().asFile}" }
         val out = defFile.get().asFile
         out.parentFile.mkdirs()

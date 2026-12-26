@@ -13,6 +13,11 @@ pluginManagement {
 
 dependencyResolutionManagement {
     repositories {
+        mavenLocal {
+            content {
+                includeGroup("dev.brahmkshatriya.compose.desktop")
+            }
+        }
         google()
         mavenCentral()
     }

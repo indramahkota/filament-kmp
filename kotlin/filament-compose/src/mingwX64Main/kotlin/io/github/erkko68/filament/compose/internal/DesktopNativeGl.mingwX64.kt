@@ -22,12 +22,15 @@ import platform.opengl32.GL_TEXTURE_MAG_FILTER
 import platform.opengl32.GL_TEXTURE_MIN_FILTER
 import platform.opengl32.glBindTexture
 import platform.opengl32.glDeleteTextures
+import platform.opengl32.glFlush
 import platform.opengl32.glGenTextures
 import platform.opengl32.glGetError
 import platform.opengl32.glGetIntegerv
 import platform.opengl32.glTexParameteri
 import platform.windows.wglGetCurrentContext
+import platform.windows.wglGetCurrentDC
 import platform.windows.wglGetProcAddress
+import platform.windows.wglMakeCurrent
 
 private const val GL_RGBA8 = 0x8058
 private const val GL_FRAMEBUFFER = 0x8D40
@@ -57,6 +60,21 @@ private inline fun <reified T : CFunction<*>> loadGlProc(name: String): CPointer
 internal actual fun currentOpenGlContext(): Long =
     wglGetCurrentContext()?.toLong() ?: 0L
 
+internal actual fun <T> withUnboundOpenGlContext(block: () -> T): T {
+    val prevDc = wglGetCurrentDC()
+    val prevCtx = wglGetCurrentContext()
+    if (prevCtx != null) {
+        wglMakeCurrent(null, null)
+    }
+    return try {
+        block()
+    } finally {
+        if (prevCtx != null) {
+            wglMakeCurrent(prevDc, prevCtx)
+        }
+    }
+}
+
 internal actual fun createSharedGlColorTexture(width: Int, height: Int): Int {
     val texStorage2D = loadGlProc<GlTexStorage2DFn>("glTexStorage2D") ?: return 0
     return memScoped {
@@ -69,6 +87,7 @@ internal actual fun createSharedGlColorTexture(width: Int, height: Int): Int {
         glTexParameteri(GL_TEXTURE_2D.toUInt(), GL_TEXTURE_MIN_FILTER.toUInt(), GL_LINEAR)
         glTexParameteri(GL_TEXTURE_2D.toUInt(), GL_TEXTURE_MAG_FILTER.toUInt(), GL_LINEAR)
         glBindTexture(GL_TEXTURE_2D.toUInt(), prev.value.toUInt())
+        glFlush()
         if (glGetError() == GL_NO_ERROR) tex.value.toInt() else {
             glDeleteTextures(1, tex.ptr)
             0

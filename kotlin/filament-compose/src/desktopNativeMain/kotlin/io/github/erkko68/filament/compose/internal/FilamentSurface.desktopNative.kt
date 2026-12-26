@@ -26,6 +26,7 @@ import io.github.erkko68.filament.Viewport
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.set
+import kotlin.concurrent.Volatile
 import kotlin.time.TimeSource
 
 private const val SWAP_CHAIN_CONFIG_READABLE = 0x2L
@@ -39,7 +40,7 @@ private class SharedGlSlot(
     val target: RenderTarget,
 ) {
     val probe = ByteArray(4)
-    var done = false
+    @Volatile var done = false
 }
 
 private class OpenGlSurfaceState(
