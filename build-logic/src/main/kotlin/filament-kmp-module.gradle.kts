@@ -80,6 +80,9 @@ kotlin {
         iosArm64()
         iosSimulatorArm64()
     }
+    if (hostPlatform() == "windows") {
+        mingwX64()
+    }
 
     // Desktop bytecode floor; Android above keeps its own lower target.
     jvm {

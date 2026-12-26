@@ -10,6 +10,7 @@
 
 import buildlogic.filament.registerFilamentApiGen
 import buildlogic.filament.registerCApiBuild
+import buildlogic.filament.registerWindowsNativeExports
 import buildlogic.cmake.cmakeBuildSlot
 import buildlogic.platform.FilamentTarget
 import buildlogic.platform.hostPlatform
@@ -76,6 +77,17 @@ if (hostPlatform() == "macos") {
         registerCApiBuild("cmakeBuild_${target.id}", target) {
             targets.addAll("filament-c", "filamat-c", "filament-utils-c", "gltfio-c")
         }
+    }
+}
+
+if (hostPlatform() == "windows") {
+    val (defTask, _) = registerWindowsNativeExports()
+    registerCApiBuild("cmakeBuild_windows-x64", FilamentTarget.WINDOWS_X64) {
+        dependsOn(defTask)
+        sources.from(defTask.flatMap { it.defFile })
+        arguments.add("-DFILA_NATIVE_SHARED=ON")
+        arguments.add(defTask.flatMap { it.defFile }.map { "-DFILA_DEF_FILE=${it.asFile.invariantSeparatorsPath}" })
+        targets.add("filament-c-shared")
     }
 }
 

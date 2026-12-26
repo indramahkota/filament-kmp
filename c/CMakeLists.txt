@@ -38,6 +38,22 @@ if (FILAMENT_PLATFORM MATCHES "^ios")
         add_library(${module}-c STATIC $<TARGET_OBJECTS:fila-${module}>)
         set_target_properties(${module}-c PROPERTIES ARCHIVE_OUTPUT_DIRECTORY "${FILA_OUTPUT_DIR}")
     endforeach()
+elseif (FILA_NATIVE_SHARED AND FILAMENT_PLATFORM STREQUAL "windows")
+    # Single pure-C-ABI DLL for Kotlin/Native mingwX64: keeps one EntityManager and bridges MSVC /MT Filament.
+    add_library(filament-c-shared SHARED
+        $<TARGET_OBJECTS:fila-filament>
+        $<TARGET_OBJECTS:fila-filamat>
+        $<TARGET_OBJECTS:fila-filament-utils>
+        $<TARGET_OBJECTS:fila-gltfio>
+        "${FILA_DEF_FILE}"
+    )
+    set_target_properties(filament-c-shared PROPERTIES
+        OUTPUT_NAME filament-c
+        LIBRARY_OUTPUT_DIRECTORY "$<1:${FILA_OUTPUT_DIR}>"
+        RUNTIME_OUTPUT_DIRECTORY "$<1:${FILA_OUTPUT_DIR}>"
+        ARCHIVE_OUTPUT_DIRECTORY "$<1:${FILA_OUTPUT_DIR}>"
+    )
+    target_link_libraries(filament-c-shared PRIVATE ${FILAMENT_LIBRARIES} ${FILAMAT_LIBRARIES} opengl32 gdi32 user32 shlwapi)
 elseif (FILAMENT_PLATFORM STREQUAL "wasm")
     add_subdirectory(../web web)
 else()

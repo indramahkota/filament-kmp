@@ -23,6 +23,9 @@ kotlin {
         iosArm64()
         iosSimulatorArm64()
     }
+    if (System.getProperty("os.name").startsWith("Windows")) {
+        mingwX64()
+    }
     jvm()
     js { browser() }
     @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)

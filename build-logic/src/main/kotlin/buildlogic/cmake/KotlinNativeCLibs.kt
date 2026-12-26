@@ -11,6 +11,10 @@ val KotlinNativeTarget.filamentTarget: FilamentTarget?
     get() = when (konanTarget) {
         KonanTarget.IOS_ARM64 -> FilamentTarget.IOS_ARM64
         KonanTarget.IOS_SIMULATOR_ARM64 -> FilamentTarget.IOS_SIMULATOR_ARM64
+        KonanTarget.MACOS_ARM64 -> FilamentTarget.MACOS_ARM64
+        KonanTarget.LINUX_X64 -> FilamentTarget.LINUX_X64
+        KonanTarget.LINUX_ARM64 -> FilamentTarget.LINUX_ARM64
+        KonanTarget.MINGW_X64 -> FilamentTarget.WINDOWS_X64
         else -> null
     }
 
@@ -18,10 +22,37 @@ val KotlinNativeTarget.filamentTarget: FilamentTarget?
  * Packs a binding [module]'s C API static library (from the root `cmakeBuild_<id>` task) and the Filament [archives]
  * it needs into the klib through a header-less cinterop: the common externals link by `@SymbolName`, so the
  * cinterop only carries libraries and [linkerOpts] to the final binary.
+ *
+ * On Windows x64 (`mingwX64`), all four modules live in one pure-C-ABI DLL (`filament-c.dll`) built with MSVC /MT,
+ * so `:kotlin:filament` embeds its MinGW import library (`libfilament-c.dll.a`) once.
  */
 fun KotlinNativeTarget.linkCApi(project: Project, module: String, archives: List<String>, linkerOpts: String) {
     val target = filamentTarget ?: return
     val cLibDir = project.rootProject.layout.buildDirectory.dir("filament-c/${target.id}")
+
+    if (target == FilamentTarget.WINDOWS_X64) {
+        if (module != "filament") return
+        val mingwDir = project.rootProject.layout.buildDirectory.dir("filament-c/windows-x64-mingw")
+        val defFile = project.layout.buildDirectory.file("cinterop/$name/$module.def")
+        val writeDef = project.tasks.register("cinteropDefWindowsX64") {
+            val text = listOf(
+                "staticLibraries = libfilament-c.dll.a",
+                "libraryPaths = ${mingwDir.get().asFile.invariantSeparatorsPath}",
+            ).joinToString("\n", postfix = "\n")
+            inputs.property("text", text)
+            outputs.file(defFile)
+            doLast { defFile.get().asFile.writeText(text) }
+        }
+        compilations.getByName("main").cinterops.create("filament") {
+            definitionFile.set(defFile)
+            project.tasks.named(interopProcessingTaskName) {
+                dependsOn(writeDef, ":mingwImportLib_windows-x64")
+                inputs.file(mingwDir.map { it.file("libfilament-c.dll.a") }).withPropertyName("cApiImportLib")
+            }
+        }
+        return
+    }
+
     val libDir = project.filamentLibDir(target)
     val archives = listOf("$module-c") + archives
     val defFile = project.layout.buildDirectory.file("cinterop/$name/$module.def")

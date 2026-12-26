@@ -4,6 +4,7 @@ plugins {
     id("filament-kmp-module")
     id("org.jetbrains.compose")
     id("org.jetbrains.kotlin.plugin.compose")
+    alias(libs.plugins.composeNative)
 }
 
 composeCompiler {
@@ -60,6 +61,17 @@ kotlin {
             api(libs.compose.runtime)
             api(libs.compose.foundation)
             api(libs.compose.ui)
+        }
+        val desktopNativeMain = sourceSets.maybeCreate("desktopNativeMain").apply {
+            dependsOn(nativeMain.get())
+            dependencies {
+                api(libs.composeNative.ui)
+                api(libs.composeNative.foundation)
+                api(libs.composeNative.desktop)
+            }
+        }
+        matching { it.name == "mingwX64Main" || it.name == "linuxMain" || it.name == "macosMain" }.configureEach {
+            dependsOn(desktopNativeMain)
         }
         // Skiko's native runtime is the app's pick (compose.desktop.currentOs); here only for our own tests,
         // since in jvmMain it would publish the build host's runtime to every consumer.

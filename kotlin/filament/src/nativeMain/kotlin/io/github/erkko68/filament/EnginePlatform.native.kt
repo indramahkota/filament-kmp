@@ -7,8 +7,9 @@ import kotlinx.cinterop.toLong
 
 internal actual fun enginePlatform(backend: Engine.Backend, sharedContext: Any?): EnginePlatform = NoEnginePlatform
 
-// Metal has no shared context to hand over.
-internal actual fun sharedContextPointer(sharedContext: Any): NativePointer = 0L
+// OpenGL desktop-native targets pass an HGLRC/GLXContext handle as Long; Metal ignores it.
+internal actual fun sharedContextPointer(sharedContext: Any): NativePointer =
+    if (sharedContext is Long) sharedContext else 0L
 
 internal actual fun acquireWindow(surface: NativeSurface): NativePointer = surface.handler.toLong()
 
