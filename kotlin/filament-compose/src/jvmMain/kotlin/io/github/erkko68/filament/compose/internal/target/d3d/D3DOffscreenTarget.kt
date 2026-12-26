@@ -18,6 +18,41 @@ import org.jetbrains.skia.SurfaceOrigin
 
 private const val DXGI_FORMAT_R8G8B8A8_UNORM = 28
 private const val IMAGE_COUNT = 2
+// ID3D12Fence::GetCompletedValue() returns UINT64_MAX when the D3D12 device has been removed.
+private const val DEVICE_REMOVED_FENCE_VALUE = -1L
+// Allows heavy first-frame Vulkan shader compilation before treating an unsignaled fence as broken.
+internal const val FENCE_STALL_TIMEOUT_NANOS = 2_000_000_000L
+private const val NANOS_PER_MILLI = 1_000_000L
+
+/** Tracks shared D3D12 fence completion so a removed device or stalled fence triggers readback fallback. */
+internal class D3DFenceMonitor(
+    private val timeoutNanos: Long = FENCE_STALL_TIMEOUT_NANOS,
+) {
+    private var stalledSinceNanos: Long? = null
+
+    fun checkCompleted(rawCompleted: Long) {
+        check(rawCompleted != DEVICE_REMOVED_FENCE_VALUE) {
+            "Shared D3D12 device was removed while rendering"
+        }
+    }
+
+    fun onProgress() {
+        stalledSinceNanos = null
+    }
+
+    fun onStalled(nowNanos: Long, rawCompleted: Long, rendered: Long) {
+        val since = stalledSinceNanos
+        if (since == null) {
+            stalledSinceNanos = nowNanos
+            return
+        }
+        val elapsedNanos = nowNanos - since
+        check(elapsedNanos < timeoutNanos) {
+            val stalledMs = elapsedNanos / NANOS_PER_MILLI
+            "Shared D3D12 fence stayed at $rawCompleted after ${stalledMs}ms with $rendered frames submitted"
+        }
+    }
+}
 
 /**
  * Filament's Vulkan engine ([D3DEngines]) renders into a swap chain of shared D3D12 textures on
@@ -37,6 +72,7 @@ internal class D3DOffscreenTarget private constructor(
     }
     private val swapChain: SwapChain = engine.createSwapChain(NativeSurface(chain), 0L)
     private val resources = LongArray(IMAGE_COUNT) { D3DHelper.nResource(chain, it) }
+    private val fenceMonitor = D3DFenceMonitor()
 
     // Frame n (from 1) renders into image (n - 1) % IMAGE_COUNT, the order the platform acquires them in.
     private var rendered = 0L
@@ -44,15 +80,22 @@ internal class D3DOffscreenTarget private constructor(
 
     override fun renderFrame(renderer: Renderer, view: View, frameTimeNanos: Long): Image? {
         engine.flush()
-        val completed = D3DHelper.nCompletedFrames(chain).coerceAtMost(rendered)
+        val rawCompleted = D3DHelper.nCompletedFrames(chain)
+        fenceMonitor.checkCompleted(rawCompleted)
+        val completed = rawCompleted.coerceAtMost(rendered)
         var image: Image? = null
         if (completed > snapshotted) {
+            fenceMonitor.onProgress()
             image = snapshot(((completed - 1) % IMAGE_COUNT).toInt())
             snapshotted = completed
         }
 
         // Every image holds a frame not yet snapshotted: rendering now would overwrite one.
-        if (rendered - snapshotted >= IMAGE_COUNT) return image
+        if (rendered - snapshotted >= IMAGE_COUNT) {
+            fenceMonitor.onStalled(System.nanoTime(), rawCompleted, rendered)
+            return image
+        }
+        fenceMonitor.onProgress()
         view.renderTarget = null
         if (renderer.beginFrame(swapChain, frameTimeNanos)) {
             renderer.render(view)
@@ -77,7 +120,9 @@ internal class D3DOffscreenTarget private constructor(
             // wait on the shared fence would avoid it, but skiko's Skia binding exposes no semaphores.
             context.flush()
             context.submit(true)
-            image
+            checkNotNull(image) {
+                "Failed to wrap shared D3D12 texture ${width}x$height on skiko DirectContext"
+            }
         }
     }
 
