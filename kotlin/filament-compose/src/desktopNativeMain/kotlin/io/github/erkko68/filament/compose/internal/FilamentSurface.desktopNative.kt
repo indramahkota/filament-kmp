@@ -57,7 +57,10 @@ private class OpenGlSurfaceState(
     private val clock = TimeSource.Monotonic.markNow()
 
     fun render(target: OpenGlInteropRenderTarget, onResize: (Double) -> Unit): Boolean {
-        if (target.width <= 0 || target.height <= 0) return false
+        if (target.width <= 0 || target.height <= 0) {
+            engine.flush()
+            return false
+        }
         if (target.width != width || target.height != height) {
             releaseResources()
             width = target.width
@@ -100,7 +103,10 @@ private class OpenGlSurfaceState(
             }
         }
 
-        val chain = swapChain ?: return false
+        val chain = swapChain ?: run {
+            engine.flush()
+            return false
+        }
         engine.flush()
         while (inFlight.firstOrNull()?.done == true) {
             lastFinished = inFlight.removeFirst()
@@ -125,6 +131,7 @@ private class OpenGlSurfaceState(
                 inFlight.addLast(slot)
             }
         }
+        engine.flush()
 
         val ready = lastFinished ?: return false
         blitGlFramebuffer(ready.framebufferId, target.framebuffer, width, height)
@@ -179,7 +186,10 @@ private class CpuReadbackSurfaceState(
     private val clock = TimeSource.Monotonic.markNow()
 
     fun render(target: InteropRenderTarget, onResize: (Double) -> Unit): Boolean {
-        if (target.width <= 0 || target.height <= 0) return false
+        if (target.width <= 0 || target.height <= 0) {
+            engine.flush()
+            return false
+        }
         if (target.width != width || target.height != height) {
             releaseResources()
             width = target.width
@@ -189,7 +199,10 @@ private class CpuReadbackSurfaceState(
             swapChain = engine.createSwapChain(width, height, SWAP_CHAIN_CONFIG_READABLE)
         }
 
-        val chain = swapChain ?: return false
+        val chain = swapChain ?: run {
+            engine.flush()
+            return false
+        }
         engine.flush()
         val frameTime = clock.elapsedNow().inWholeNanoseconds
         if (inFlight >= MAX_IN_FLIGHT) {
@@ -211,6 +224,7 @@ private class CpuReadbackSurfaceState(
                 renderer.endFrame()
             }
         }
+        engine.flush()
 
         val rgba = latestRgba ?: return false
         val dst = target.pixels.reinterpret<ByteVar>()
@@ -270,35 +284,43 @@ internal actual fun FilamentSurface(
 
     if (useZeroCopyGl) {
         val state = remember(engine, renderer, view) { OpenGlSurfaceState(engine, renderer, view) }
+        val viewRef = remember(state) { arrayOfNulls<NativeInteropView>(1) }
         NativeView(
             modifier = modifier,
             factory = {
                 NativeInteropView.openGl(
-                    continuousRendering = renderingEnabled,
+                    continuousRendering = false,
                     renderer = { target ->
                         val updated = state.render(target) { aspect -> currentOnResize(aspect) }
                         if (updated) gate.delivered(paused = !renderingEnabled)
                         updated
                     },
                     releaser = { state.close() },
-                )
+                ).also { viewRef[0] = it }
             },
         )
+        FilamentRenderLoop(gate.loopEnabled(renderingEnabled)) {
+            viewRef[0]?.requestRender()
+        }
     } else {
         val state = remember(engine, renderer, view) { CpuReadbackSurfaceState(engine, renderer, view) }
+        val viewRef = remember(state) { arrayOfNulls<NativeInteropView>(1) }
         NativeView(
             modifier = modifier,
             factory = {
                 NativeInteropView(
-                    continuousRendering = renderingEnabled,
+                    continuousRendering = false,
                     renderer = { target ->
                         val updated = state.render(target) { aspect -> currentOnResize(aspect) }
                         if (updated) gate.delivered(paused = !renderingEnabled)
                         updated
                     },
                     releaser = { state.close() },
-                )
+                ).also { viewRef[0] = it }
             },
         )
+        FilamentRenderLoop(gate.loopEnabled(renderingEnabled)) {
+            viewRef[0]?.requestRender()
+        }
     }
 }

@@ -48,7 +48,8 @@ private const val MAX_DELTA_SECONDS = 0.1f
 @Composable
 fun OnFrame(onFrame: (FrameInfo) -> Unit) {
     val current by rememberUpdatedState(onFrame)
-    LaunchedEffect(Unit) {
+    val engine = LocalFilamentEngine.current
+    LaunchedEffect(engine) {
         var startNanos = -1L
         var lastNanos = -1L
         while (isActive) {
@@ -59,6 +60,9 @@ fun OnFrame(onFrame: (FrameInfo) -> Unit) {
                 } else 0f
                 lastNanos = now
                 current(FrameInfo(now, delta, (now - startNanos) / 1e9f))
+                // Flush buffered scene/bone updates immediately so CircularBuffer cannot overflow
+                // if the surface skips drawing (paused, minimized, occluded, or zero-sized).
+                if (engine != null && engine.isValid) engine.flush()
             }
         }
     }
