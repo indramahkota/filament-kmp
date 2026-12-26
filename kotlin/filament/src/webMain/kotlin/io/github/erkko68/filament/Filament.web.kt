@@ -13,6 +13,6 @@ actual object Filament {
      * again is safe — later calls resolve with the already-loaded module.
      */
     fun initJs(onReady: () -> Unit) {
-        val _ = loadFilament().then { onReady(); null }
+        loadFilament().then { onReady(); null }
     }
 }
