@@ -18,6 +18,7 @@ import io.github.erkko68.filament.Renderer
 import io.github.erkko68.filament.SwapChain
 import io.github.erkko68.filament.View
 import io.github.erkko68.filament.Viewport
+import io.github.erkko68.filament.compose.LocalTransparentViewsBelowContent
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.interpretCPointer
 import kotlinx.cinterop.objcPtr
@@ -52,7 +53,8 @@ internal actual fun FilamentSurface(
 
     // factory runs once, so layer opacity, swapchain flags, and the engine and view it captures are fixed
     // at creation — key() rebuilds it when any of them changes.
-    key(engine, view, transparent) {
+    val overlay = transparent && !LocalTransparentViewsBelowContent.current
+    key(engine, view, transparent, overlay) {
         // UIKit can still lay the UIView out after this leaves the composition, by which time the View is destroyed.
         val alive = remember { BooleanArray(1) { true } }
         UIKitView(
@@ -106,8 +108,9 @@ internal actual fun FilamentSurface(
             update = {},
             onRelease = {},
             // placedAsOverlay: below the Metal canvas Compose punches a transparent hole for the interop
-            // view, erasing whatever Compose drew behind it. As an overlay it composites on top instead.
-            properties = UIKitInteropProperties(interactionMode = null, placedAsOverlay = transparent),
+            // view, erasing whatever Compose drew behind it. As an overlay it composites on top instead,
+            // unless the app keeps its own backdrop in another interop view.
+            properties = UIKitInteropProperties(interactionMode = null, placedAsOverlay = overlay),
         )
 
         DisposableEffect(Unit) {
